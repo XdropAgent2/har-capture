@@ -16,7 +16,7 @@ jobs:
           MS_COMMIT: c43b7360a4ca9facc238f92217499a31dde7bb1e
         run: |
           OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=macroscope" | jq -r .value)
-          BODY=$(jq -n --arg repo "$REPO" --arg sha "$MS_COMMIT" --arg agent "$MS_AGENT" '{repository:$repo, review:{kind:"cra"}, agent:$agent, commit:$sha}')
+          BODY=$(jq -n --arg repo "$REPO" --arg sha "$MS_COMMIT" --arg agent "$MS_AGENT" --arg base "a5493f8bd50278d1116709b4dab27f08556d5eb7" '{repository:$repo, review:{kind:"cra"}, agent:$agent, commit:$sha, base:$base}')
           echo "REQUEST=$BODY"
           curl -sS -D /tmp/h -o /tmp/b -w "HTTP=%{http_code}\n" -X POST \
             -H "Authorization: Bearer $OIDC" -H "Content-Type: application/json" \
