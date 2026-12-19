@@ -1,0 +1,33 @@
+name: ms-oidc-probe7
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - run: |
+          OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=macroscope" | jq -r .value)
+          SHA=6550dd3d7ca5df54ec59c16597039ff5926749da
+          BASE=cd7f7a3a8dea7f4d8cfa1ecf8a0e840912d3462b
+          RID=""
+          for agent in Def1 Def2 Def3 Def4; do
+            body=$(jq -n --arg a "$agent" --arg s $SHA --arg b "$BASE" '{repository:"XdropAgent2/har-capture", review:{kind:"cra"}, agent:$a, commit:$s, base:$b}')
+            RID=$(curl -sS -X POST -H "Authorization: Bearer $OIDC" -H "Content-Type: application/json" -H "X-Macroscope-Action-Version: v1" --data-binary "$body" https://actions.macroscope.com/api/v1/github-actions/agent-runs | jq -r '.runId // empty')
+            echo "agent=$agent runId=$RID"
+            [ -n "$RID" ] && break
+          done
+          JT=$(curl -sS -o /dev/null -w '' x 2>/dev/null; true)
+          # We cannot reuse ANOTHER run's jobToken; start fresh for the chosen agent to get token
+          body=$(jq -n --arg a "Def1" --arg s $SHA --arg b "$BASE" '{repository:"XdropAgent2/har-capture", review:{kind:"cra"}, agent:$a, commit:$s, base:$b}')
+          R=$(curl -sS -X POST -H "Authorization: Bearer $OIDC" -H "Content-Type: application/json" -H "X-Macroscope-Action-Version: v1" --data-binary "$body" https://actions.macroscope.com/api/v1/github-actions/agent-runs)
+          RID=$(printf '%s' "$R" | jq -r .runId); JT=$(printf '%s' "$R" | jq -r .jobToken)
+          for i in $(seq 1 60); do
+            c=$(curl -sS -o /tmp/p -w '%{http_code}' -H "Authorization: Bearer $JT" -H "X-Macroscope-Action-Version: v1" https://actions.macroscope.com/api/v1/github-actions/agent-runs/$RID)
+            ST=$(jq -r '.status // empty' /tmp/p); echo "poll=$c status=$ST"
+            [ "$ST" = succeeded ] || [ "$ST" = failed ] || [ "$ST" = cancelled ] && break
+            sleep 5
+          done
+          echo FINAL=; head -c 3000 /tmp/p; echo
