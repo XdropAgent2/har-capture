@@ -1,0 +1,23 @@
+name: ms-oidc-probe6
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=macroscope" | jq -r .value)
+          SHA=6550dd3d7ca5df54ec59c16597039ff5926749da
+          BASE=cd7f7a3a8dea7f4d8cfa1ecf8a0e840912d3462b
+          send() { name=$1; agent=$2
+            body=$(jq -n --arg a "$agent" --arg s $SHA --arg b "$BASE" '{repository:"XdropAgent2/har-capture", review:{kind:"cra"}, agent:$a, commit:$s, base:$b}')
+            code=$(curl -sS -o /tmp/r -w '%{http_code}' -X POST -H "Authorization: Bearer $OIDC" -H "Content-Type: application/json" -H "X-Macroscope-Action-Version: v1" --data-binary "$body" https://actions.macroscope.com/api/v1/github-actions/agent-runs)
+            echo "### $name HTTP=$code"; head -c 1200 /tmp/r; echo; }
+          send def1 "Def1"
+          send def2 "Def2"
+          send def3 "Def3"
+          send def4 "Def4"
+          send def5 "Def5"
+          send def-title-lookup "body one"
