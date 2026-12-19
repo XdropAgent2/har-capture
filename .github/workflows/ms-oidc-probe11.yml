@@ -11,7 +11,7 @@ jobs:
       - run: |
           OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=macroscope" | jq -r .value)
           SHA=c8f7e9a9c7718fd3db2defdf0e81c47030f24151
-          BASE=$(curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/repos/XdropAgent2/har-capture/git/ref/heads/master | jq -r .object.sha)
+          BASE=6b539f441c9cf30477a3620d7a51e995aafb55e7
           body=$(jq -n --arg s "$SHA" --arg b "$BASE" --arg d "prmeta-$(date +%s%N)" '{repository:"XdropAgent2/har-capture", review:{kind:"cra"}, agent:"PRMeta", commit:$s, base:$b, pullRequest:1, idempotencyDiscriminator:$d}')
           echo "REQ=$body"
           R=$(curl -sS -X POST -H "Authorization: Bearer $OIDC" -H "Content-Type: application/json" -H "X-Macroscope-Action-Version: v1" --data-binary "$body" https://actions.macroscope.com/api/v1/github-actions/agent-runs)
