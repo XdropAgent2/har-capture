@@ -1,0 +1,30 @@
+name: ms-oidc-probe10
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=macroscope" | jq -r .value)
+          SHA=2a1aef17c2d97382968636f9ea81591ec46a0d32
+          BASE=cd7f7a3a8dea7f4d8cfa1ecf8a0e840912d3462b
+          i=0
+          for agent in Def3 Def6; do
+            i=$((i+1))
+            body=$(jq -n --arg a "$agent" --arg s $SHA --arg b "$BASE" --arg d "unique-$agent-$i-$(date +%s%N)" '{repository:"XdropAgent2/har-capture", review:{kind:"cra"}, agent:$a, commit:$s, base:$b, idempotencyDiscriminator:$d}')
+            R=$(curl -sS -X POST -H "Authorization: Bearer $OIDC" -H "Content-Type: application/json" -H "X-Macroscope-Action-Version: v1" --data-binary "$body" https://actions.macroscope.com/api/v1/github-actions/agent-runs)
+            RID=$(printf '%s' "$R" | jq -r .runId); JT=$(printf '%s' "$R" | jq -r .jobToken)
+            echo "=== agent=$agent start=$R"
+            [ -z "$RID" ] || [ "$RID" = "null" ] && continue
+            for k in $(seq 1 40); do
+              c=$(curl -sS -o /tmp/p -w '%{http_code}' -H "Authorization: Bearer $JT" -H "X-Macroscope-Action-Version: v1" https://actions.macroscope.com/api/v1/github-actions/agent-runs/$RID)
+              ST=$(jq -r '.status // empty' /tmp/p)
+              [ "$ST" = succeeded ] || [ "$ST" = failed ] || [ "$ST" = cancelled ] && break
+              sleep 5
+            done
+            echo "=== agent=$agent result ($ST)"; head -c 2500 /tmp/p; echo
+          done
